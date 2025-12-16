@@ -30,7 +30,7 @@
            [com.defold.editor Editor]
            [java.io Closeable File FilterInputStream IOException InputStream]
            [java.net URI]
-           [java.nio.file FileSystem FileSystems]
+           [java.nio.file FileSystem FileSystems Files Path]
            [java.util.zip ZipEntry ZipFile]
            [org.apache.commons.io FilenameUtils IOUtils]))
 
@@ -161,6 +161,18 @@
   (when-let [last-slash (string/last-index-of proj-path "/")]
     (subs proj-path 0 last-slash)))
 
+(defn- contains-symbolic-link? [^File file]
+  (loop [^Path path (.toPath file)]
+    (cond
+      (nil? path)
+      false
+
+      (Files/isSymbolicLink path)
+      true
+
+      :else
+      (recur (.getParent path)))))
+
 (def ^:private defignore-cache
   ;; path->{:mtime ... :pred ...}
   (atom {}))
@@ -277,7 +289,9 @@
       (let [file (io/file this)]
         (and (.exists file)
              (not (ignored-project-path? (io/file root) project-path))
-             (string/ends-with? (->unix-seps (.getCanonicalPath file)) project-path)))
+             (or (string/ends-with? (->unix-seps (.getCanonicalPath file)) project-path)
+                 (and (contains-symbolic-link? file)
+                      (string/ends-with? (->unix-seps (.getAbsolutePath file)) project-path)))))
       (catch IOException _
         false)
       (catch SecurityException _
